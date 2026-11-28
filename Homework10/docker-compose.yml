@@ -1,0 +1,38 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-hw10
+    ports:
+      - "5672:5672"     # AMQP port (for service-a-api & service-b-worker)
+      - "15672:15672"   # management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    networks:
+      - appnet
+
+  service-a-api:
+    build: ./service-a-api/
+    container_name: service-a-api
+    ports:
+      - "8000:8000"   # REST API (POST /jobs, GET /jobs/{id})
+    environment:
+      RABBIT_HOST: rabbitmq
+    depends_on:
+      - rabbitmq
+    networks:
+      - appnet
+
+  service-b-worker:
+    build: ./service-b-worker/
+    container_name: service-b-worker
+    environment:
+      RABBIT_HOST: rabbitmq
+    depends_on:
+      - rabbitmq
+    networks:
+      - appnet
+
+networks:
+  appnet:
+    driver: bridge
