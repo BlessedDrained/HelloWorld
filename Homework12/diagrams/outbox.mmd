@@ -1,0 +1,17 @@
+%% Transactional outbox: факт и событие — в одной транзакции.
+%% Релей публикует, потом помечает; краш между publish и отметкой -> повтор (at-least-once).
+sequenceDiagram
+    participant A as Service A (POST /jobs)
+    participant DB as PostgreSQL
+    participant R as Outbox Relay
+    participant MQ as RabbitMQ tasks
+    participant B as Service B
+    A->>DB: BEGIN; INSERT jobs; INSERT outbox; COMMIT
+    A-->>Client: 202 ACCEPTED
+    R->>DB: SELECT outbox WHERE published_at IS NULL
+    R->>MQ: publish JobAccepted
+    R->>DB: UPDATE outbox SET published_at = now()
+    MQ->>B: consume tasks
+    B->>MQ: publish JobCompleted -> results
+    MQ->>A: consume results (idempotent, processed_events)
+    Note over R,DB: краш после publish, до UPDATE -> повторная публикация
