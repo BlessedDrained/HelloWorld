@@ -1,0 +1,8 @@
+%% Идемпотентность: повтор JobCompleted не меняет состояние.
+flowchart TD
+    E[JobCompleted доставлен повторно] --> K{eventId уже<br/>в processed_events?}
+    K -->|да| NoOp[no-op: первое значение сохраняется]
+    K -->|нет| S{status уже DONE?}
+    S -->|да| NoOp
+    S -->|нет| Apply[Применить: status=DONE, result, completedAt]
+    Apply --> Mark[INSERT processed_events eventId]

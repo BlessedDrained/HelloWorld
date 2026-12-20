@@ -1,0 +1,15 @@
+%% Saga (choreography): заказ -> оплата -> доставка -> уведомление
+%% Компенсации идут в обратном порядке при сбое любого шага.
+flowchart LR
+    Client[Клиент] -->|POST /orders| Order[1. Заказ + резерв склада]
+    Order -->|OrderCreated| Pay[2. Оплата]
+    Pay -->|PaymentCharged| Ship[3. Доставка]
+    Ship -->|DeliveryShipped| Notify[4. Уведомление]
+    Notify -->|NotificationSent / OrderCompleted| Done[(COMPLETED)]
+
+    Pay -.->|PaymentFailed| Comp1[Компенсация: ReservationReleased]
+    Ship -.->|DeliveryFailed| Comp2[Компенсация: PaymentRefunded + ReservationReleased]
+    Notify -.->|NotificationFailed| Comp3[Компенсация: ShipmentCancelled + PaymentRefunded + ReservationReleased]
+    Comp1 --> Cancelled[(COMPENSATED)]
+    Comp2 --> Cancelled
+    Comp3 --> Cancelled

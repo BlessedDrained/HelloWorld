@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:16
+    container_name: hw12-postgres
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+    networks: [appnet]
+
+  rabbitmq:
+    image: docker.io/library/rabbitmq:3-management
+    container_name: hw12-rabbitmq
+    ports: ["5672:5672", "15672:15672"]
+    volumes:
+      - type: volume
+        source: rabbitmq_data
+        target: /var/lib/rabbitmq
+        bind:
+          z: true
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [appnet]
+
+  service-a:
+    build: .
+    container_name: hw12-service-a
+    command: uvicorn app:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://app:app@postgres:5432/app
+      RABBIT_HOST: rabbitmq
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    networks: [appnet]
+
+  relay:
+    build: .
+    container_name: hw12-relay
+    command: python relay.py
+    environment:
+      DATABASE_URL: postgresql://app:app@postgres:5432/app
+      RABBIT_HOST: rabbitmq
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    networks: [appnet]
+
+  service-b:
+    build: .
+    container_name: hw12-service-b
+    command: python worker.py
+    environment: {RABBIT_HOST: rabbitmq}
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+    networks: [appnet]
+
+volumes:
+  pgdata:
+  rabbitmq_data:
+networks:
+  appnet:
+    driver: bridge
